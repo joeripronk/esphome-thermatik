@@ -6,6 +6,7 @@ substitutions:
   ble_write_settle: 1200ms # APK BLE.writeDelay after ADDRESS and DATA
   ble_read_settle: 2s # Conservatively retain measured controller response delay
   ble_response_timeout: 3s # APK operation timeout; timeout forces a clean reconnect
+  ble_reconnect_interval: 10s
 
   FiringModeAttr: "auto" # Or force FiringMode_0x1C5C / FiringMode_0x1CBE
 
@@ -48,7 +49,7 @@ esp32_ble:
 ble_client:
   - mac_address: ${mac_address}
     id: my_ble_device
-    auto_connect: true
+    auto_connect: false
     on_connect:
       then:
         - lambda: |-
@@ -289,6 +290,34 @@ interval:
             lambda: "return id(connected) && !id(process_batches).is_running();"
           then:
             - script.execute: process_batches
+
+  - interval: ${ble_reconnect_interval}
+    startup_delay: 30s
+    then:
+      - lambda: |-
+          if (id(my_ble_device)->state() == esphome::esp32_ble_tracker::ClientState::IDLE) {
+            id(my_ble_device)->connect();
+          }
+
+cover:
+  - platform: template
+    id: sezam
+    name: "Sezam"
+    disabled_by_default: true
+    device_class: garage
+    optimistic: false
+    open_action:
+      - lambda: |-
+          ESP_LOGD("thermatik", "Triggered Open Door");
+          id(write_user_input)->execute(get_hex_bytes("cSezam"),{0x01, 0x00});
+          id(sezam).current_operation=COVER_OPERATION_OPENING;
+          id(sezam).publish_state();
+    close_action:
+      - lambda: |-
+          ESP_LOGD("thermatik", "Triggered Close Door");
+          id(write_user_input)->execute(get_hex_bytes("cSezam"),{0x01, 0x00});
+          id(sezam).current_operation=COVER_OPERATION_CLOSING;
+          id(sezam).publish_state();
 
 button:
   - platform: template
@@ -1212,7 +1241,21 @@ sensor:
           id(BoardTemp).publish_state(thermatik::signed_word(value_le));
 
         } else if ("_bDoorOpen" == target_batch) {
-          id(_bDoorOpen).publish_state(value_le == 1); // bool. 0 closed, 1 open
+          bool door_open = value_le == 1; // bool. 0 closed, 1 open
+          id(_bDoorOpen).publish_state(door_open);
+          if (door_open) {
+            if (id(sezam).position!=COVER_OPEN) {
+              id(sezam).current_operation=COVER_OPERATION_IDLE;
+              id(sezam).position=COVER_OPEN;
+              id(sezam).publish_state();
+            }
+          } else {
+            if (id(sezam).position!=COVER_CLOSED) {
+              id(sezam).current_operation=COVER_OPERATION_IDLE;
+              id(sezam).position=COVER_CLOSED;
+              id(sezam).publish_state();
+            }
+          }
 
         } else if ("cRefillStatus" == target_batch) {
           id(cRefillStatus).publish_state(value_le == 1); // bool. 0 closed, 1 open

@@ -121,7 +121,7 @@ All three headers load relative to the package. No extra Git library or manual h
 | **Air Slider Manual mode / value** | Enable manual control before requesting a slider position. Values update from controller readback. |
 | **PT1–PT3 temperature** | Signed temperature readings scaled to °C. Unavailable inputs display unavailable rather than a numeric sentinel. |
 | **Relay 1/2/3 active / function** | See each output's state and configured function. Map your pump to the relay to which it is wired. |
-| **Door Remote** | Optional Sezam pulse button, disabled by default. Enable it for configured Sezam hardware. |
+| **Door Remote / Sezam cover** | Optional Sezam pulse button and cover, disabled by default. The cover tracks the Door sensor's open/closed state. |
 | **Save user settings** | Optional persistence command, disabled by default. Ordinary control changes do not automatically save settings. |
 
 Automatic register selection uses `1C5C` before controller firmware 1.15.0 and `1CBE` from 1.15.0 onward. If needed, override `FiringModeAttr` with `FiringMode_0x1C5C` or `FiringMode_0x1CBE`.
@@ -135,7 +135,7 @@ Heating changes require a known operating mode and confirmed automatic slider co
 - Remove manually copied headers, their device-level `includes`, and the old `EsphomeThermatik` Git-library override. Old local headers can shadow the packaged versions.
 - Set the package reference to `v1.3.1`. Keep existing network, API and OTA settings.
 - If you set `fetch_interval` yourself (older examples used 7 s to 10 s), remove it or use `5s`: every polling cycle is now about 6 s of controller time, and a higher value only makes every refresh slower.
-- The old Sezam cover is replaced by **Door Remote**, a pulse button; separate open/close/stop operations were not established.
+- The Sezam cover is restored alongside **Door Remote**. Both send the same pulse; the cover reads its position from the Door sensor. Separate open/close/stop operations were not established.
 - **Sensor Error Count** is now **Sensor Error Flags**. It is a bitfield; `7` alone is not a home-screen sensor fault in the official app.
 - Controller states 4 and 5 now display **Glowing** and **Chamber flush**.
 - Remove any `thermatik_read_only` substitution left over from pre-release testing. That temporary override was removed in v1.2.0.
@@ -168,6 +168,7 @@ Press **Thermatik diagnostics** for current firmware, operating mode, transactio
 - `ble_write_settle: 1200ms` matches the app's delay after ADDRESS and DATA writes.
 - `ble_read_settle: 2s` retains the observed delay for polling and developer reads.
 - `ble_response_timeout: 3s` bounds GATT acknowledgements and reads. Failed transactions disconnect; control commands are not automatically retried.
+- `ble_reconnect_interval: 10s` paces connection attempts instead of retrying on every advertisement. Lower it for faster recovery, raise it if the controller needs longer between attempts.
 - A control interrupts a poll that is only waiting for the controller to respond; it waits only for a read that is already in flight.
 - **Reboot BLE** disconnects for ten seconds before restarting, leaving a connection window for the official app.
 
